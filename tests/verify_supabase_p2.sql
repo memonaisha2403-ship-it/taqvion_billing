@@ -1,0 +1,11 @@
+-- Run in YOUR Supabase SQL editor after migrations 003 and 004. Read-only. Every row must show ok = true.
+select 'payment tables exist with RLS enabled' as check, (select count(*)=4 from pg_class where relname in('payment_orders','subscription_payments','payment_refunds','razorpay_events') and relnamespace='public'::regnamespace and relrowsecurity) as ok
+union all select 'no INSERT/UPDATE/DELETE policy on payment tables for browser users', not exists(select 1 from pg_policies where tablename in('payment_orders','subscription_payments','payment_refunds','razorpay_events') and cmd<>'SELECT')
+union all select 'revenue and status views exist', (select count(*)=2 from pg_views where viewname in('v_founder_revenue','v_subscription_status'))
+union all select 'hardening: payment_refunds has request_id, requested_by, failure_reason', (select count(*)=3 from information_schema.columns where table_schema='public' and table_name='payment_refunds' and column_name in('request_id','requested_by','failure_reason'))
+union all select 'hardening: unique request id index exists', exists(select 1 from pg_indexes where indexname='payment_refunds_request_id_key')
+union all select 'hardening: old 5-argument apply_refund is gone', not exists(select 1 from pg_proc where proname='apply_refund' and pronargs=5)
+union all select 'hardening: new refund functions exist', (select count(*)=3 from pg_proc where proname in('rzp_refund_begin','rzp_refund_finish','rzp_refund_abort'))
+union all select 'browser roles can call NO payment function', not exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and (p.proname like 'rzp\_%' or p.proname in('apply_payment','apply_refund','queue_renewal_notices')) and (has_function_privilege('authenticated',p.oid,'execute') or has_function_privilege('anon',p.oid,'execute')))
+union all select 'service_role can call every payment function', not exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and (p.proname like 'rzp\_%' or p.proname in('apply_payment','apply_refund','queue_renewal_notices')) and not has_function_privilege('service_role',p.oid,'execute'))
+union all select 'database refuses a non-founder refund reservation', coalesce((select pg_get_functiondef('rzp_refund_begin(uuid,text,bigint,text,text)'::regprocedure) like '%Forbidden%'),false);

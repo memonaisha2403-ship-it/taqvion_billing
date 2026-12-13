@@ -1,0 +1,8 @@
+[functions.razorpay-webhook]
+verify_jwt = false
+
+[functions.seller-razorpay-webhook]
+verify_jwt = false
+
+[functions.admin-create-client]
+verify_jwt = false
